@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hybrid CPU Scheduling Visualizer (RR + SJF + SRTF)</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-alt: #19223c;
+      --border: #263354;
+      --text: #e6ecff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #f43f5e;
+      --purple: #a78bfa;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #162040 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+    }
+
+    h1 { margin: 0 0 6px; font-size: 1.7rem; letter-spacing: -0.02em; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
+
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      margin-bottom: 20px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .grid-top {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .grid-top { grid-template-columns: 1fr; }
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+
+    button:hover { border-color: var(--accent); transform: translateY(-1px); }
+    button.primary { background: linear-gradient(135deg, #0ea5e9, #2563eb); border-color: transparent; color: #fff; }
+    button.success { background: linear-gradient(135deg, #16a34a, #059669); border-color: transparent; color: #fff; }
+    button.danger {
+      background: rgba(244, 63, 94, 0.15);
+      border-color: rgba(244, 63, 94, 0.4);
+      color: #fda4af;
+      padding: 4px 9px;
+      font-size: 0.78rem;
+    }
+
+    label { font-size: 0.82rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+    input[type="number"] {
+      width: 68px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0d1324;
+      color: var(--text);
+      font-size: 0.84rem;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    /* Live CPU & Ready Queue Stage (VisuAlgo / OS Simulator style) */
+    .transport-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+
+    .scrubber-wrap {
+      flex: 1;
+      min-width: 180px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr 1.2fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 980px) {
+      .stage-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 560px) {
+      .stage-grid { grid-template-columns: 1fr; }
+    }
+
+    .zone {
+      background: #0d1324;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 130px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .zone.cpu-zone {
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.12) inset;
+    }
+
+    .zone-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .proc-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #07101e;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+      animation: popIn 0.18s ease;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.94); opacity: 0.5; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .proc-pill small {
+      font-weight: 600;
+      opacity: 0.85;
+      font-size: 0.75rem;
+    }
+
+    .narrator-box {
+      display: grid;
+      grid-template-columns: 2fr 1.2fr;
+      gap: 14px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 800px) {
+      .narrator-box { grid-template-columns: 1fr; }
+    }
+
+    .inspector-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px 14px;
+      font-size: 0.82rem;
+    }
+
+    .inspector-item span { color: var(--muted); }
+    .inspector-item strong { color: var(--accent); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .kpi {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+    }
+
+    .kpi .label { font-size: 0.78rem; color: var(--muted); }
+    .kpi .value { font-size: 1.4rem; font-weight: 700; margin-top: 2px; color: var(--accent-2); }
+    .kpi .sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+
+    .gantt-row { margin-bottom: 13px; }
+    .gantt-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 0.86rem; }
+    .gantt-title { font-weight: 700; }
+    .gantt-stats { color: var(--muted); font-size: 0.8rem; }
+
+    .gantt-track {
+      position: relative;
+      height: 32px;
+      background: #0c1222;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .gantt-block {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #07101e;
+      border-right: 1px solid rgba(7, 16, 30, 0.35);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .gantt-block.idle {
+      background: repeating-linear-gradient(45deg, #18223d, #18223d 6px, #11182d 6px, #11182d 12px);
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    @media (max-width: 860px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 165px 1fr 60px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 9px;
+      font-size: 0.83rem;
+    }
+
+    .bar-track { height: 13px; background: #0c1222; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+    .highlight-row { background: rgba(34, 197, 94, 0.08); }
+    .pill-best {
+      background: rgba(34, 197, 94, 0.18);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Optimized Hybrid CPU Scheduling Visualizer</h1>
+        <p class="subtitle">
+          Interactive CPU state simulator &amp; benchmark comparing <strong>Enhanced Hybrid (RR + SJF + SRTF + Dynamic ETQ + Aging)</strong> against FCFS, SJF, SRTF, and Standard RR.
+        </p>
+      </div>
+      <span class="badge" id="backendBadge">Checking backend...</span>
+    </header>
+
+    <div class="grid-top">
+      <div class="card">
+        <h2>
+          Workload &amp; Parameters
+          <span style="font-size: 0.78rem; color: var(--muted); font-weight: 500;">Edit or pick a preset</span>
+        </h2>
+        <div class="controls-row">
+          <button onclick="loadPreset('case1')">Case 1: Simultaneous (t=0)</button>
+          <button onclick="loadPreset('case2')">Case 2: Dynamic Arrivals</button>
+          <button onclick="loadPreset('starvation')">Starvation Stress Test</button>
+          <button onclick="loadPreset('random')">Randomize</button>
+        </div>
+
+        <div class="controls-row">
+          <label>RR Quantum (Q): <input type="number" id="rrQuantum" value="3" min="1" max="50" onchange="runAll()" /></label>
+          <label>Aging Rate: <input type="number" id="agingRate" value="0.25" step="0.05" min="0" max="2" onchange="runAll()" /></label>
+          <label title="Simulated CPU time lost per context switch">CS Overhead:
+            <select id="csCost" onchange="renderSnapshot(currentTick)" style="background:#0d1324;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;">
+              <option value="0">0 (Ideal)</option>
+              <option value="1" selected>1 unit / switch</option>
+              <option value="2">2 units / switch</option>
+            </select>
+          </label>
+          <button onclick="addProcess()">+ Add Process</button>
+          <button class="primary" onclick="runAll()">Run Comparison</button>
+        </div>
+
+        <div style="max-height: 215px; overflow-y: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>PID</th>
+                <th>Arrival</th>
+                <th>Burst</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="processBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Hybrid Advantage Summary</h2>
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <p style="margin: 0; font-size: 0.82rem; color: var(--muted);">
+          <strong>Decision Rule:</strong> At each dispatch, computes <code>ETQ = ceil((mean + min) / 2)</code> over ready processes, picks lowest aging-adjusted score <code>rem - aging * wait</code>, and preempts mid-slice only if a strictly shorter job arrives.
+        </p>
+      </div>
+    </div>
+
+    <!-- Live VisuAlgo-Style CPU State & Step-by-Step Playback Stage -->
+    <div class="card">
+      <h2>
+        Live CPU Execution Stage (Enhanced Hybrid Scheduler)
+        <span id="clockLabel" style="font-size: 0.88rem; color: var(--accent); font-weight: 700;">t = 0</span>
+      </h2>
+
+      <div class="transport-bar">
+        <button onclick="jumpToTick(0)" title="Reset to t=0">&#9198; Reset</button>
+        <button onclick="stepTick(-1)" title="Previous tick">&#9194; Prev</button>
+        <button class="success" id="playPauseBtn" onclick="togglePlay()">&#9654; Play</button>
+        <button onclick="stepTick(1)" title="Next tick">&#9193; Step</button>
+        <button onclick="jumpToTick(maxMakespan)" title="Jump to end">&#9197; End</button>
+
+        <div class="scrubber-wrap">
+          <input type="range" id="timeScrubber" min="0" max="27" value="0" oninput="jumpToTick(parseInt(this.value, 10))" />
+        </div>
+
+        <label>Speed:
+          <select id="speedSelect" style="background:#0d1324;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;">
+            <option value="600">0.5x</option>
+            <option value="320" selected>1x</option>
+            <option value="140">2x</option>
+            <option value="60">4x</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="stage-grid">
+        <div class="zone">
+          <div class="zone-title"><span>Not Arrived</span><span id="cntFuture">0</span></div>
+          <div id="zoneFuture" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div class="zone">
+          <div class="zone-title"><span>Ready Queue (Sorted by Score)</span><span id="cntReady">0</span></div>
+          <div id="zoneReady" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div class="zone cpu-zone">
+          <div class="zone-title"><span>CPU Core (Running)</span><span id="cpuSliceInfo">-</span></div>
+          <div id="zoneCPU" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div class="zone">
+          <div class="zone-title"><span>Completed</span><span id="cntDone">0</span></div>
+          <div id="zoneDone" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+      </div>
+
+      <div class="narrator-box">
+        <div>
+          <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:4px;">Scheduler Decision Narrator</div>
+          <div id="narratorText" style="color:var(--text);font-weight:500;">Press Play or drag the timeline scrubber to inspect every scheduling decision.</div>
+        </div>
+        <div>
+          <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:4px;">State Inspector</div>
+          <div class="inspector-grid" id="stateInspector"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        Synchronized Gantt Charts (All Algorithms)
+        <span style="font-size: 0.78rem; color: var(--muted); font-weight: 500;">Includes context-switch overhead when enabled · Hover any block for exact times</span>
+      </h2>
+      <div id="ganttContainer"></div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card">
+        <h2>Average Waiting Time (Lower is Better)</h2>
+        <div id="chartAWT"></div>
+      </div>
+      <div class="card">
+        <h2>Average Turnaround Time (Lower is Better)</h2>
+        <div id="chartATT"></div>
+      </div>
+      <div class="card">
+        <h2>Average Response Time (Lower is Better)</h2>
+        <div id="chartART"></div>
+      </div>
+      <div class="card">
+        <h2>Context Switches (Lower is Better)</h2>
+        <div id="chartCS"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Full Algorithm Benchmark Table</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Algorithm</th>
+            <th>Avg Waiting Time</th>
+            <th>Avg Turnaround Time</th>
+            <th>Avg Response Time</th>
+            <th>Context Switches</th>
+            <th>Throughput (proc/unit)</th>
+          </tr>
+        </thead>
+        <tbody id="summaryBody"></tbody>
+      </table>
+      <div style="margin-top:14px; padding:12px 14px; background:var(--panel-alt); border:1px solid var(--border); border-radius:10px; font-size:0.83rem; color:var(--muted);">
+        <strong style="color:var(--text);">Why No Single Algorithm Wins Every Case:</strong>
+        <strong>SRTF</strong> is mathematically optimal for pure AWT when burst times are known (but can starve long jobs).
+        <strong>SJF / FCFS</strong> minimize context switches (<code>N - 1</code>) because they never preempt (but suffer convoy effects when short jobs arrive behind long ones).
+        <strong>Enhanced Hybrid</strong> targets the <em>balanced sweet spot</em>: near-SRTF AWT/ATT, <strong>zero starvation</strong> (via aging), and far lower waiting time &amp; fewer context switches than static <strong>Round Robin</strong>.
+      </div>
+    </div>
+
+    <div class="card" id="terminalCard" style="display: none;">
+      <h2>
+        Live C++ Binary Terminal Output (<code>stdout</code>)
+        <span style="font-size: 0.78rem; color: var(--muted); font-weight: 500;">Executed via server.py</span>
+      </h2>
+      <pre id="cppTerminal" style="margin:0; padding:14px; background:#090e1c; border:1px solid var(--border); border-radius:10px; color:#cbd5e1; font-size:0.8rem; overflow-x:auto; max-height:340px;"></pre>
+    </div>
+  </div>
+
+  <script>
+    const COLORS = [
+      "#38bdf8", "#4ade80", "#fbbf24", "#c084fc",
+      "#fb7185", "#2dd4bf", "#f97316", "#818cf8",
+      "#a3e635", "#f472b6"
+    ];
+
+    let processes = [];
+    let lastResults = [];
+    let snapshots = [];
+    let currentTick = 0;
+    let maxMakespan = 0;
+    let playTimer = null;
+
+    function colorForPid(pid) {
+      return COLORS[Math.abs(pid) % COLORS.length];
+    }
+
+    function loadPreset(name) {
+      stopPlay();
+      if (name === "case1") {
+        document.getElementById("rrQuantum").value = 5;
+        processes = [
+          { id: 0, at: 0, bt: 15 },
+          { id: 1, at: 0, bt: 6 },
+          { id: 2, at: 0, bt: 1 },
+          { id: 3, at: 0, bt: 4 },
+          { id: 4, at: 0, bt: 11 }
+        ];
+      } else if (name === "case2") {
+        document.getElementById("rrQuantum").value = 3;
+        processes = [
+          { id: 1, at: 3, bt: 5 },
+          { id: 2, at: 4, bt: 4 },
+          { id: 3, at: 2, bt: 7 },
+          { id: 4, at: 0, bt: 8 },
+          { id: 5, at: 1, bt: 1 },
+          { id: 6, at: 5, bt: 2 }
+        ];
+      } else if (name === "starvation") {
+        document.getElementById("rrQuantum").value = 3;
+        processes = [
+          { id: 1, at: 0, bt: 30 },
+          { id: 2, at: 1, bt: 2 },
+          { id: 3, at: 3, bt: 2 },
+          { id: 4, at: 5, bt: 2 },
+          { id: 5, at: 7, bt: 2 },
+          { id: 6, at: 9, bt: 2 },
+          { id: 7, at: 11, bt: 2 }
+        ];
+      } else if (name === "random") {
+        processes = [];
+        for (let i = 1; i <= 6; i++) {
+          processes.push({ id: i, at: Math.floor(Math.random() * 7), bt: 1 + Math.floor(Math.random() * 14) });
+        }
+      }
+      renderProcessTable();
+      runAll();
+    }
+
+    function addProcess() {
+      const maxId = processes.reduce((m, p) => Math.max(m, p.id), 0);
+      processes.push({ id: maxId + 1, at: 0, bt: 5 });
+      renderProcessTable();
+      runAll();
+    }
+
+    function removeProcess(idx) {
+      if (processes.length <= 1) return;
+      processes.splice(idx, 1);
+      renderProcessTable();
+      runAll();
+    }
+
+    function updateProcess(idx, field, val) {
+      const num = parseInt(val, 10);
+      if (Number.isNaN(num)) return;
+      if (field === "bt" && num < 1) return;
+      if (field === "at" && num < 0) return;
+      processes[idx][field] = num;
+      runAll();
+    }
+
+    function renderProcessTable() {
+      const tbody = document.getElementById("processBody");
+      tbody.innerHTML = "";
+      processes.forEach((p, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${colorForPid(p.id)};margin-right:6px;"></span>P${p.id}</td>
+          <td><input type="number" value="${p.at}" min="0" onchange="updateProcess(${idx}, 'at', this.value)" /></td>
+          <td><input type="number" value="${p.bt}" min="1" onchange="updateProcess(${idx}, 'bt', this.value)" /></td>
+          <td><button class="danger" onclick="removeProcess(${idx})">Remove</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function cloneProcs() {
+      return processes.map(p => ({
+        id: p.id, at: p.at, bt: p.bt, rem: p.bt,
+        lastActive: p.at, firstResp: -1, ct: 0, wt: 0, tat: 0, rt: 0
+      })).sort((a, b) => a.at - b.at || a.id - b.id);
+    }
+
+    function computeMetrics(name, procs, gantt, cs) {
+      const n = procs.length;
+      const awt = procs.reduce((s, p) => s + p.wt, 0) / n;
+      const att = procs.reduce((s, p) => s + p.tat, 0) / n;
+      const art = procs.reduce((s, p) => s + p.rt, 0) / n;
+      const makespan = gantt.length ? gantt[gantt.length - 1].end : 0;
+      return { name, awt, att, art, cs, makespan, throughput: makespan > 0 ? n / makespan : 0, gantt };
+    }
+
+    function simFCFS() {
+      const procs = cloneProcs(), gantt = [];
+      let t = 0, cs = 0, lastPid = -1;
+      for (const p of procs) {
+        if (t < p.at) { gantt.push({ pid: -1, start: t, end: p.at }); t = p.at; lastPid = -1; }
+        if (lastPid !== -1 && lastPid !== p.id) cs++;
+        lastPid = p.id;
+        p.rt = t - p.at;
+        gantt.push({ pid: p.id, start: t, end: t + p.bt });
+        t += p.bt; p.ct = t; p.tat = p.ct - p.at; p.wt = p.tat - p.bt;
+      }
+      return computeMetrics("FCFS", procs, gantt, cs);
+    }
+
+    function simSJF() {
+      const procs = cloneProcs(), gantt = [];
+      let t = 0, done = 0, cs = 0, lastPid = -1;
+      while (done < procs.length) {
+        const ready = procs.filter(p => p.rem > 0 && p.at <= t);
+        if (!ready.length) {
+          const nextAt = Math.min(...procs.filter(p => p.rem > 0).map(p => p.at));
+          gantt.push({ pid: -1, start: t, end: nextAt }); t = nextAt; lastPid = -1; continue;
+        }
+        ready.sort((a, b) => a.bt - b.bt || a.at - b.at);
+        const p = ready[0];
+        if (lastPid !== -1 && lastPid !== p.id) cs++;
+        lastPid = p.id; p.rt = t - p.at;
+        gantt.push({ pid: p.id, start: t, end: t + p.bt });
+        t += p.bt; p.rem = 0; p.ct = t; p.tat = p.ct - p.at; p.wt = p.tat - p.bt; done++;
+      }
+      return computeMetrics("SJF (Non-Preemptive)", procs, gantt, cs);
+    }
+
+    function simSRTF() {
+      const procs = cloneProcs(), gantt = [];
+      let t = 0, done = 0, cs = 0, lastPid = -1;
+      while (done < procs.length) {
+        const ready = procs.filter(p => p.rem > 0 && p.at <= t);
+        if (!ready.length) {
+          const nextAt = Math.min(...procs.filter(p => p.rem > 0).map(p => p.at));
+          gantt.push({ pid: -1, start: t, end: nextAt }); t = nextAt; lastPid = -1; continue;
+        }
+        ready.sort((a, b) => a.rem - b.rem || a.at - b.at);
+        const p = ready[0];
+        if (lastPid !== -1 && lastPid !== p.id) cs++;
+        lastPid = p.id;
+        if (p.firstResp === -1) { p.firstResp = t; p.rt = t - p.at; }
+        const nextArrival = procs.filter(x => x.rem > 0 && x.at > t).reduce((m, x) => Math.min(m, x.at), Infinity);
+        const step = Math.min(p.rem, nextArrival - t);
+        if (gantt.length && gantt[gantt.length - 1].pid === p.id && gantt[gantt.length - 1].end === t) {
+          gantt[gantt.length - 1].end = t + step;
+        } else {
+          gantt.push({ pid: p.id, start: t, end: t + step });
+        }
+        t += step; p.rem -= step;
+        if (p.rem === 0) { p.ct = t; p.tat = p.ct - p.at; p.wt = p.tat - p.bt; done++; }
+      }
+      return computeMetrics("SRTF (Preemptive)", procs, gantt, cs);
+    }
+
+    function simRR(quantum) {
+      const procs = cloneProcs(), gantt = [], queue = [];
+      let idx = 0, t = 0, done = 0, cs = 0, lastPid = -1;
+      const pushArr = (time) => { while (idx < procs.length && procs[idx].at <= time) { queue.push(procs[idx]); idx++; } };
+      while (done < procs.length) {
+        pushArr(t);
+        if (!queue.length) {
+          const nextAt = procs[idx].at; gantt.push({ pid: -1, start: t, end: nextAt }); t = nextAt; lastPid = -1; continue;
+        }
+        const p = queue.shift();
+        if (lastPid !== -1 && lastPid !== p.id) cs++;
+        lastPid = p.id;
+        if (p.firstResp === -1) { p.firstResp = t; p.rt = t - p.at; }
+        const slice = Math.min(p.rem, quantum);
+        gantt.push({ pid: p.id, start: t, end: t + slice });
+        t += slice; p.rem -= slice; pushArr(t);
+        if (p.rem > 0) queue.push(p);
+        else { p.ct = t; p.tat = p.ct - p.at; p.wt = p.tat - p.bt; done++; }
+      }
+      return computeMetrics(`Round Robin (Q=${quantum})`, procs, gantt, cs);
+    }
+
+    function simEnhancedHybrid(agingRate) {
+      const procs = cloneProcs(), gantt = [];
+      let t = 0, done = 0, cs = 0, lastPid = -1;
+      while (done < procs.length) {
+        const ready = procs.filter(p => p.rem > 0 && p.at <= t);
+        if (!ready.length) {
+          const nextAt = Math.min(...procs.filter(p => p.rem > 0).map(p => p.at));
+          gantt.push({ pid: -1, start: t, end: nextAt }); t = nextAt; lastPid = -1; continue;
+        }
+        ready.sort((a, b) => {
+          const sa = a.rem - agingRate * (t - a.lastActive);
+          const sb = b.rem - agingRate * (t - b.lastActive);
+          if (Math.abs(sa - sb) > 1e-9) return sa - sb;
+          return a.at - b.at;
+        });
+        const p = ready[0];
+        if (lastPid !== -1 && lastPid !== p.id) cs++;
+        lastPid = p.id;
+        if (p.firstResp === -1) { p.firstResp = t; p.rt = t - p.at; }
+        const mean = ready.reduce((s, x) => s + x.rem, 0) / ready.length;
+        const minRem = Math.min(...ready.map(x => x.rem));
+        const etq = Math.max(1, Math.ceil((mean + minRem) / 2));
+        let nextEnd = t + Math.min(p.rem, etq);
+        for (const x of procs) {
+          if (x.rem > 0 && x.at > t && x.at < nextEnd) {
+            const remAtArr = p.rem - (x.at - t);
+            if (x.rem < remAtArr) { nextEnd = x.at; break; }
+          }
+        }
+        const exec = nextEnd - t;
+        if (gantt.length && gantt[gantt.length - 1].pid === p.id && gantt[gantt.length - 1].end === t) {
+          gantt[gantt.length - 1].end = nextEnd;
+        } else {
+          gantt.push({ pid: p.id, start: t, end: nextEnd });
+        }
+        t = nextEnd; p.rem -= exec; p.lastActive = t;
+        if (p.rem === 0) { p.ct = t; p.tat = p.ct - p.at; p.wt = p.tat - p.bt; done++; }
+      }
+      return computeMetrics("Enhanced Hybrid (Dynamic ETQ + Aging)", procs, gantt, cs);
+    }
+
+    // Precompute per-tick snapshots from the Enhanced Hybrid Gantt timeline (VisuAlgo pattern)
+    function buildSnapshots(hybridResult, agingRate) {
+      const snaps = [];
+      const makespan = hybridResult.makespan;
+      const gantt = hybridResult.gantt;
+      const state = cloneProcs();
+      let csCount = 0, lastPid = -1;
+
+      for (let t = 0; t <= makespan; t++) {
+        // Find active slice covering [t, t+1)
+        const slice = gantt.find(s => t >= s.start && t < s.end) || null;
+        const runningPid = slice ? slice.pid : -1;
+
+        if (t > 0 && slice && slice.start === t && lastPid !== -1 && lastPid !== runningPid && runningPid !== -1) {
+          csCount++;
+        }
+        if (runningPid !== -1) lastPid = runningPid;
+
+        const future = state.filter(p => p.at > t).map(p => ({ ...p }));
+        const readyAll = state.filter(p => p.at <= t && p.rem > 0 && p.id !== runningPid).map(p => ({
+          ...p,
+          score: p.rem - agingRate * (t - p.lastActive)
+        })).sort((a, b) => a.score - b.score || a.at - b.at);
+
+        const runningObj = runningPid !== -1 ? state.find(p => p.id === runningPid) : null;
+        const activeReady = state.filter(p => p.at <= t && p.rem > 0);
+        const etq = activeReady.length
+          ? Math.max(1, Math.ceil((activeReady.reduce((s, x) => s + x.rem, 0) / activeReady.length + Math.min(...activeReady.map(x => x.rem))) / 2))
+          : 0;
+        const done = state.filter(p => p.rem === 0).map(p => ({ ...p }));
+
+        let narration = "";
+        if (t === makespan) {
+          narration = `All ${state.length} processes completed at t = ${t}. Total Context Switches: ${csCount}.`;
+        } else if (runningPid === -1) {
+          narration = `At t = ${t}, Ready Queue is empty — CPU is IDLE.`;
+        } else if (slice && slice.start === t) {
+          narration = `At t = ${t}, dispatched P${runningPid} (rem=${runningObj.rem}, ETQ=${etq}) for slice [${slice.start}..${slice.end}].`;
+        } else {
+          narration = `Executing P${runningPid} (remaining=${runningObj.rem}, active slice [${slice.start}..${slice.end}]).`;
+        }
+
+        snaps.push({
+          t,
+          future,
+          ready: readyAll,
+          running: runningObj ? { ...runningObj, slice } : null,
+          done,
+          etq,
+          csCount,
+          narration
+        });
+
+        // Advance 1 tick
+        if (runningObj && t < makespan) {
+          runningObj.rem -= 1;
+          runningObj.lastActive = t + 1;
+          if (runningObj.rem === 0) runningObj.ct = t + 1;
+        }
+      }
+      return snaps;
+    }
+
+    function renderSnapshot(tick) {
+      if (!snapshots.length) return;
+      currentTick = Math.max(0, Math.min(tick, snapshots.length - 1));
+      const s = snapshots[currentTick];
+
+      document.getElementById("clockLabel").textContent = `t = ${s.t} / ${maxMakespan}`;
+      document.getElementById("timeScrubber").value = s.t;
+
+      document.getElementById("cntFuture").textContent = s.future.length;
+      document.getElementById("cntReady").textContent = s.ready.length;
+      document.getElementById("cntDone").textContent = s.done.length;
+      document.getElementById("cpuSliceInfo").textContent = s.running ? `ETQ=${s.etq}` : "IDLE";
+
+      document.getElementById("zoneFuture").innerHTML = s.future.map(p =>
+        `<div class="proc-pill" style="background:${colorForPid(p.id)};opacity:0.65;"><span>P${p.id}</span><small>AT=${p.at} · BT=${p.bt}</small></div>`
+      ).join("") || `<span style="color:var(--muted);font-size:0.78rem;">None</span>`;
+
+      document.getElementById("zoneReady").innerHTML = s.ready.map(p =>
+        `<div class="proc-pill" style="background:${colorForPid(p.id)};"><span>P${p.id}</span><small>rem=${p.rem} · score=${p.score.toFixed(1)}</small></div>`
+      ).join("") || `<span style="color:var(--muted);font-size:0.78rem;">Empty</span>`;
+
+      document.getElementById("zoneCPU").innerHTML = s.running
+        ? `<div class="proc-pill" style="background:${colorForPid(s.running.id)};transform:scale(1.02);"><span>P${s.running.id}</span><small>rem=${s.running.rem} [${s.running.slice.start}..${s.running.slice.end}]</small></div>`
+        : `<div class="proc-pill" style="background:#1e293b;color:var(--muted);"><span>IDLE</span><small>Waiting</small></div>`;
+
+      document.getElementById("zoneDone").innerHTML = s.done.map(p =>
+        `<div class="proc-pill" style="background:${colorForPid(p.id)};opacity:0.85;"><span>P${p.id}</span><small>CT=${p.ct}</small></div>`
+      ).join("") || `<span style="color:var(--muted);font-size:0.78rem;">None yet</span>`;
+
+      document.getElementById("narratorText").textContent = s.narration;
+      document.getElementById("stateInspector").innerHTML = `
+        <div class="inspector-item"><span>Clock: </span><strong>t = ${s.t}</strong></div>
+        <div class="inspector-item"><span>Dynamic ETQ: </span><strong>${s.etq}</strong></div>
+        <div class="inspector-item"><span>Ready Queue: </span><strong>${s.ready.length}</strong></div>
+        <div class="inspector-item"><span>Switches: </span><strong>${s.csCount}</strong></div>
+      `;
+
+      renderGantt(lastResults, s.t);
+    }
+
+    function jumpToTick(t) {
+      stopPlay();
+      renderSnapshot(t);
+    }
+
+    function stepTick(delta) {
+      stopPlay();
+      renderSnapshot(currentTick + delta);
+    }
+
+    function togglePlay() {
+      if (playTimer) {
+        stopPlay();
+        return;
+      }
+      if (currentTick >= maxMakespan) currentTick = 0;
+      document.getElementById("playPauseBtn").innerHTML = "&#9208; Pause";
+      const speed = parseInt(document.getElementById("speedSelect").value, 10) || 320;
+      playTimer = setInterval(() => {
+        if (currentTick >= maxMakespan) {
+          stopPlay();
+          return;
+        }
+        renderSnapshot(currentTick + 1);
+      }, speed);
+    }
+
+    function stopPlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      const btn = document.getElementById("playPauseBtn");
+      if (btn) btn.innerHTML = "&#9654; Play";
+    }
+
+    async function runAll() {
+      stopPlay();
+      const q = Math.max(1, parseInt(document.getElementById("rrQuantum").value, 10) || 3);
+      const aging = Math.max(0, parseFloat(document.getElementById("agingRate").value) || 0);
+
+      let results = [
+        simEnhancedHybrid(aging),
+        simRR(q),
+        simSRTF(),
+        simSJF(),
+        simFCFS()
+      ];
+
+      const badge = document.getElementById("backendBadge");
+      const termCard = document.getElementById("terminalCard");
+      const termEl = document.getElementById("cppTerminal");
+
+      if (window.location.protocol.startsWith("http")) {
+        try {
+          const resp = await fetch("/api/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ processes, rrQuantum: q })
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data.backend === "cpp" && Array.isArray(data.cpp_results) && data.cpp_results.length > 0) {
+              badge.textContent = "Live C++ Backend (Executing Compiled Binaries)";
+              badge.style.color = "#4ade80";
+              badge.style.borderColor = "rgba(34, 197, 94, 0.45)";
+              badge.style.background = "rgba(34, 197, 94, 0.14)";
+
+              results[0] = data.cpp_results[0];
+              if (data.all_zero_at && data.cpp_results.length >= 3) {
+                results[1] = data.cpp_results[1];
+                results.splice(2, 0, data.cpp_results[2]);
+              }
+
+              termCard.style.display = "block";
+              termEl.textContent = data.cpp_results
+                .map(r => `=== ${r.name} ===\n${r.raw_stdout.trim()}`)
+                .join("\n\n");
+            }
+          }
+        } catch (err) {
+          badge.textContent = "Standalone Browser Mode (Run: python server.py for Live C++)";
+          badge.style.color = "#fbbf24";
+          termCard.style.display = "none";
+        }
+      } else {
+        badge.textContent = "Standalone Browser Mode (Run: python server.py for Live C++)";
+        badge.style.color = "#fbbf24";
+        termCard.style.display = "none";
+      }
+
+      lastResults = results;
+      maxMakespan = Math.max(...results.map(r => r.makespan), 1);
+      document.getElementById("timeScrubber").max = maxMakespan;
+
+      snapshots = buildSnapshots(results[0], aging);
+      renderKPIs(results);
+      renderBarChart("chartAWT", results, "awt", "#38bdf8");
+      renderBarChart("chartATT", results, "att", "#a78bfa");
+      renderBarChart("chartART", results, "art", "#fbbf24");
+      renderBarChart("chartCS", results, "cs", "#fb7185");
+      renderSummaryTable(results);
+      renderSnapshot(maxMakespan);
+    }
+
+    function shortAlgoName(name) {
+      if (name.startsWith("Round Robin")) return "RR";
+      if (name.startsWith("Hybrid RR+SJF (")) return "Hybrid-SJF";
+      if (name.startsWith("SRTF")) return "SRTF";
+      if (name.startsWith("SJF")) return "SJF";
+      if (name.startsWith("FCFS")) return "FCFS";
+      return name;
+    }
+
+    function renderKPIs(results) {
+      const hybrid = results[0];
+      const others = results.slice(1);
+
+      const buildSub = (key, isInt = false) => {
+        const beaten = others
+          .filter(o => o[key] > hybrid[key] + 1e-9)
+          .map(o => {
+            const label = shortAlgoName(o.name);
+            const valStr = isInt ? o[key] : o[key].toFixed(2);
+            if (o[key] > 0) {
+              const pct = (((o[key] - hybrid[key]) / o[key]) * 100).toFixed(1);
+              return `${pct}% vs ${label} (${valStr})`;
+            }
+            return `beats ${label} (${valStr})`;
+          });
+        if (!beaten.length) {
+          return "Ties or matches the best among all algorithms";
+        }
+        return beaten.join(" · ");
+      };
+
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi">
+          <div class="label">Avg Waiting Time</div>
+          <div class="value">${hybrid.awt.toFixed(2)}</div>
+          <div class="sub">${buildSub("awt")}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Avg Turnaround Time</div>
+          <div class="value">${hybrid.att.toFixed(2)}</div>
+          <div class="sub">${buildSub("att")}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Avg Response Time</div>
+          <div class="value">${hybrid.art.toFixed(2)}</div>
+          <div class="sub">${buildSub("art")}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Context Switches</div>
+          <div class="value">${hybrid.cs}</div>
+          <div class="sub">${buildSub("cs", true)}</div>
+        </div>
+      `;
+    }
+
+    function renderGantt(results, cutoffTime) {
+      const csCost = parseFloat(document.getElementById("csCost").value) || 0;
+      const expanded = results.map(r => {
+        if (csCost === 0) {
+          return { ...r, effMakespan: r.makespan, blocks: r.gantt.map(s => ({ ...s, isCS: false })) };
+        }
+        const blocks = [];
+        let shift = 0;
+        let prevPid = -1;
+        for (const s of r.gantt) {
+          if (prevPid !== -1 && s.pid !== -1 && prevPid !== s.pid) {
+            blocks.push({ pid: -2, start: s.start + shift, end: s.start + shift + csCost, isCS: true });
+            shift += csCost;
+          }
+          if (s.pid !== -1) prevPid = s.pid;
+          else prevPid = -1;
+          blocks.push({ pid: s.pid, start: s.start + shift, end: s.end + shift, isCS: false, origStart: s.start, origEnd: s.end });
+        }
+        const effMakespan = blocks.length ? blocks[blocks.length - 1].end : r.makespan;
+        return { ...r, effMakespan, blocks };
+      });
+
+      const maxEnd = Math.max(...expanded.map(r => r.effMakespan), 1);
+      const container = document.getElementById("ganttContainer");
+      container.innerHTML = "";
+
+      expanded.forEach((r, i) => {
+        const row = document.createElement("div");
+        row.className = "gantt-row";
+        const blocksHtml = r.blocks.map(s => {
+          const effCutoff = cutoffTime === null ? null : (cutoffTime / Math.max(1, maxMakespan)) * maxEnd;
+          const effEnd = effCutoff === null ? s.end : Math.min(s.end, effCutoff);
+          if (effEnd <= s.start) return "";
+          const widthPct = ((effEnd - s.start) / maxEnd) * 100;
+          if (s.isCS) {
+            return `<div class="gantt-block" style="width:${widthPct}%;background:#f43f5e;color:#fff;font-size:0.65rem;" title="Context Switch Overhead (${csCost}u)">${widthPct > 2.2 ? 'CS' : ''}</div>`;
+          }
+          if (s.pid === -1) {
+            return `<div class="gantt-block idle" style="width:${widthPct}%" title="IDLE [${s.start}-${s.end}]">${widthPct > 4 ? 'IDLE' : ''}</div>`;
+          }
+          const origLabel = s.origStart !== undefined ? `[${s.origStart}-${s.origEnd}]` : `[${s.start}-${s.end}]`;
+          let text = "";
+          if (widthPct >= 10) text = `P${s.pid} (${s.start}-${effEnd})`;
+          else if (widthPct >= 3.2) text = `P${s.pid}`;
+          return `<div class="gantt-block" style="width:${widthPct}%;background:${colorForPid(s.pid)}" title="P${s.pid} ${origLabel}">${text}</div>`;
+        }).join("");
+
+        row.innerHTML = `
+          <div class="gantt-header">
+            <span class="gantt-title">${r.name} ${i === 0 ? '<span class="pill-best">HYBRID</span>' : ''}</span>
+            <span class="gantt-stats">Makespan: <strong>${r.effMakespan}</strong> · AWT: ${r.awt.toFixed(2)} · ATT: ${r.att.toFixed(2)} · CS: ${r.cs}</span>
+          </div>
+          <div class="gantt-track">${blocksHtml}</div>
+        `;
+        container.appendChild(row);
+      });
+
+      // Shared time ruler
+      const ticks = 6;
+      let rulerHtml = `<div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--muted);margin-top:6px;padding-top:4px;border-top:1px dashed var(--border);">`;
+      for (let t = 0; t <= ticks; t++) {
+        const val = Math.round((t / ticks) * maxEnd);
+        rulerHtml += `<span>t=${val}</span>`;
+      }
+      rulerHtml += `</div>`;
+      container.insertAdjacentHTML("beforeend", rulerHtml);
+    }
+
+    function renderBarChart(elId, results, key, color) {
+      const maxVal = Math.max(...results.map(r => r[key]), 1);
+      const container = document.getElementById(elId);
+      container.innerHTML = results.map((r, idx) => {
+        const pct = (r[key] / maxVal) * 100;
+        const fill = idx === 0 ? "#22c55e" : color;
+        return `
+          <div class="bar-row">
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${r.name}">${r.name}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${fill}"></div></div>
+            <strong style="text-align:right">${Number.isInteger(r[key]) ? r[key] : r[key].toFixed(2)}</strong>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderSummaryTable(results) {
+      const tbody = document.getElementById("summaryBody");
+      tbody.innerHTML = results.map((r, i) => `
+        <tr class="${i === 0 ? 'highlight-row' : ''}">
+          <td><strong>${r.name}</strong></td>
+          <td>${r.awt.toFixed(2)}</td>
+          <td>${r.att.toFixed(2)}</td>
+          <td>${r.art.toFixed(2)}</td>
+          <td>${r.cs}</td>
+          <td>${r.throughput.toFixed(2)}</td>
+        </tr>
+      `).join("");
+    }
+
+    loadPreset("case2");
+  </script>
+</body>
+</html>

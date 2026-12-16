@@ -1,0 +1,13 @@
+# Compiled binaries and object files
+*.exe
+*.out
+*.app
+*.o
+*.obj
+build/
+
+# Local knowledge graph cache
+graphify-out/
+
+# Downloaded academic reference papers
+References/
